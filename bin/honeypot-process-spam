@@ -8,7 +8,7 @@
 # directory of incoming mail.  This handles the cron, overruns, and
 # calls honeypot-learn-spam to do the real work.
 
-# Copyright 2006, 2007, 2008 Bob Proulx <bob@proulx.com>
+# Copyright 2006, 2007, 2008, 2018 Bob Proulx <bob@proulx.com>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by

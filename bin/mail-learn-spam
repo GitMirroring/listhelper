@@ -3,7 +3,7 @@
 # Process messages misclassified as ham in caughtham and moved
 # manually into the spam-new folder.
 
-# Copyright 2006, 2007, 2008, 2010 Bob Proulx <bob@proulx.com>
+# Copyright 2006, 2007, 2008, 2010, 2015, 2016, 2018 Bob Proulx <bob@proulx.com>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
