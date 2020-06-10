@@ -28,8 +28,10 @@ for mailbox in \
     caughtspam-archive \
     caughtspam-archive-mm \
     caughtspam-mm \
+    ham \
     spam \
     would-discard \
+    caughtham-fsf \
     ; do
   for maildirsubdir in cur new tmp; do
       mkdir -p OLD/$mailbox/$maildirsubdir
@@ -53,9 +55,11 @@ find \
   caughtspam-archive \
   caughtspam-archive-mm \
   caughtspam-mm \
+  ham \
   spam \
   would-discard \
-  -type f -mtime +4 -printf "mv %p OLD/%p\n" \
+  caughtham-fsf \
+  -type f -mtime +1 -printf "mv %p OLD/%p\n" \
   | sh
 
 # Expire messages used in daily listhelper operations.
