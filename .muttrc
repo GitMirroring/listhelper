@@ -41,14 +41,15 @@ set read_inc=100
 set write_inc=100
 set pager_index_lines=8
 set markers="no"
+set pgp_verify_sig=no
 
-set header_cache="~/var/headercache"
+# set header_cache="~/var/headercache"
 set maildir_header_cache_verify=no
 
 # Set up a default basic ordering using a match on /./ which will always run.
 folder-hook . 'ignore *'
-folder-hook . 'unignore Reply-To: Mail-Followup-To: From: To: Cc: Subject: Date:'
-folder-hook . 'hdr_order Reply-To: Mail-Followup-To: From: To: Cc: Subject: Date:'
+folder-hook . 'unignore Reply-To: Mail-Followup-To: From: Envelope-To: To: Cc: Subject: Date: X-CRM114-Status: X-Bogosity: X-Spam-Status:'
+folder-hook . 'hdr_order Reply-To: Mail-Followup-To: From: Envelope-To: To: Cc: Subject: Date: X-CRM114-Status: X-Bogosity: X-Spam-Status:'
 # Set up a specific ordering for mailman mailboxes because other info is useless.
 folder-hook .*-mm 'ignore *'
 folder-hook .*-mm 'unignore Date: X-BeenThere:'
@@ -68,38 +69,52 @@ bind pager <down> next-line
 # macro pager "S" "|mailman-discard\ns=spam-mm\n" "Process mailman spam"
 
 folder-hook . 'macro index "H" "|sah\nt;WN;s=ham\n" "Relearn and file as HAM"'
-folder-hook . 'macro index "S" "s=spam-new\n" "Relearn and file as SPAM"'
+folder-hook caughtham 'macro index "S" "s=spam-new\n" "Relearn and file as SPAM"'
 # FIXME: Find a way to unmacro this key in other contexts.
-folder-hook caughtspam 'macro index "Y" "l~N\nl~N\n1\nT~N\n;N;t" "Mark all files as read"'
+folder-hook =caughtspam 'macro index "Y" "l~N\n1\nT~N\n;N;t" "Mark all files as read"'
+folder-hook =caughtspam 'macro pager "S" "N" "toggle-new"'
+folder-hook =caughtspam 'macro index "S" "N" "toggle-new"'
 
-folder-hook caughtham-mm 'macro index "S" "|mailman-known-spam\ns=spam-mm\n" "Process mailman spam"'
-folder-hook caughtham-mm 'macro pager "S" "|mailman-known-spam\ns=spam-mm\n" "Process mailman spam"'
-folder-hook caughtham 'macro index "S" "s=spam-new\n" "Process mailman spam"'
-folder-hook caughtham 'macro pager "S" "s=spam-new\n" "Process mailman spam"'
+folder-hook =caughtham-mm 'macro index "S" "|mailman-known-spam\ns=spam-mm\n" "Process mailman spam"'
+folder-hook =caughtham-mm 'macro pager "S" "|mailman-known-spam\ns=spam-mm\n" "Process mailman spam"'
+folder-hook =caughtham 'macro index "S" "s=spam-new\n" "Process mailman spam"'
+folder-hook =caughtham 'macro pager "S" "s=spam-new\n" "Process mailman spam"'
 
 # Set things up so that =caughtspam displays and sorts by SA score
 # while other folders do normal display and scoring.
 # hits is old sa-2.x name, score is new sa-3.x name.
-spam "X-Spam-Status: (Yes|No), score=(-?[[:digit:]]+\.[[:digit:]]+)" "%2"
-#set index_format="%4C %Z %{%b %d} %-15.15L (%?l?%4l&%4c?) %s"
-folder-hook . 'set index_format="%4C %Z %{%b %d} %-15.15L (%?l?%4l&%4c?) %s"'
-folder-hook caughtspam 'set index_format="%4C %Z %{%b%d} %4H %-15.15F %4c %s"'
-folder-hook caughtham 'set index_format="%4C %Z %{%b%d} %4H %-15.15F %4c %s"'
-folder-hook ham 'set index_format="%4C %Z %{%b%d} %4H %-15.15F %4c %s"'
-folder-hook spam 'set index_format="%4C %Z %{%b%d} %4H %-15.15F %4c %s"'
-folder-hook spam-new 'set index_format="%4C %Z %{%b%d} %4H %-15.15F %4c %s"'
+set spam_separator=","
+spam "X-CRM114-Status: (GOOD|SPAM|UNSURE)  *[^ ] *(-?[[:digit:]]+\.[[:digit:]]+)" "%2"
+# spam "X-Spam-Status: (Yes|No), score=(-?[[:digit:]]+\.[[:digit:]]+)" "%2"
+
+# $index_format default "%4C %Z %{%b %d} %-15.15L (%?l?%4l&%4c?) %s"
+# %4C current message number
+# %Z a 3 char set of message status flags
+# %6H spam attributes of this message
+# %{%b%d} month day
+# %-15.15F author name, or recipeint name if message is from you
+# %4c characters (bytes) in current message
+# %s subject of message
+# set index_format="%4C %Z %15H %{%b%d} %-15.15F (%4c) %s"
+
+#set index_format="%3C %Z %{%b %d} %-15.15L (%?l?%4l&%4c?) %s"
+folder-hook .           'set index_format="%3C %Z %{%b%d} %-15.15L (%?l?%4l&%4c?) %s"'
+folder-hook =caughtspam 'set index_format="%3C %Z %{%b%d} %6H %-16.16F %4c %s"'
+folder-hook =caughtham  'set index_format="%3C %Z %{%b%d} %6H %-16.16F %4c %s"'
+folder-hook =ham        'set index_format="%3C %Z %{%b%d} %6H %-16.16F %4c %s"'
+folder-hook =spam       'set index_format="%3C %Z %{%b%d} %6H %-16.16F %4c %s"'
+folder-hook =spam-new   'set index_format="%3C %Z %{%b%d} %6H %-16.16F %4c %s"'
 folder-hook . 'set sort=date-received'
-folder-hook caughtham 'push l~N\nop<home>'
-# For Karl who doesn't want to see these:
-#  ~N ~h "^X-Spam-Status: Yes, score=[456]"
-folder-hook caughtspam 'set sort=spam;push l~h\^X-Spam-Status:.Yes..score.[4567]\nop<home>'
-folder-hook ham 'set sort=spam'
-folder-hook spam 'set sort=spam'
+folder-hook =caughtham 'push l~N\nOp<home>'
+folder-hook =caughtspam 'set sort=spam;push l~N\nOp1\n'
+folder-hook =ham 'set sort=date-received'
+folder-hook =spam 'set sort=date-received'
 
 set spoolfile==caughtham
-#mailboxes !
+
 mailboxes =caughtham
-#mailboxes =caughtham-mm
+# mailboxes =caughtham-tug
 mailboxes =caughtspam
-#mailboxes =caughtspam-mm
-# mailboxes =administrivia
+
+# Turn off t-prot filter by default. ESC-1 turns it on, ESC-0 off again.
+unset display_filter
