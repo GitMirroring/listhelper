@@ -2,6 +2,8 @@
 # details of what can be tweaked.
 ###########################################################################
 
+report_safe 0
+
 # How many hits before a mail is considered spam.
 # required_hits		5
 
@@ -9,7 +11,7 @@
 # trigger threshold from 5.0.  I am a little worried about false
 # positives.  We will see how it goes.
 
-required_hits		4.4
+# required_hits		4.5
 
 # Whitelist and blacklist addresses are now file-glob-style patterns, so
 # "friend@somewhere.com", "*@isp.com", or "*.domain.net" will all work.
@@ -24,6 +26,9 @@ required_hits		4.4
 
 # Trust the IP addresses of machines from here to the mailing list
 # machines.  Therefore this should include all mailing list servers.
+trusted_networks 209.51.188.92 # eggs.gnu.org
+trusted_networks 2001:470:142:3::10 # eggs.gnu.org
+
 trusted_networks 130.225.2.169  # dmz-169.daimi.au.dk / tug.org
 trusted_networks 199.232.76.173  # monty-python.gnu.org
 #trusted_networks 127/8  # Will be implicit in SA-3.2.x but still on 3.1.7.
@@ -54,6 +59,10 @@ lock_method flock
 # run 'sa-learn --force-expire' every so often to expire tokens.
 bayes_auto_expire 0
 
+# Default is 150000 tokens which on this busy system is one day.
+# Increase and then check if the tokens save more.
+bayes_expiry_max_db_size 500000
+
 # score tag -bayes-net -bayes+net +bayes-net +bayes+net
 
 # Originals in SA-3.0.0
@@ -80,8 +89,70 @@ bayes_auto_expire 0
 
 # After having been burned by increasing the Bayes previously
 # I find myself increasing them again in order to reduce the spam.
-score BAYES_95 0.0001 0.0001 3.0 4.0
-score BAYES_99 0.0001 0.0001 3.5 4.4
+# score BAYES_95 0.0001 0.0001 3.0 3.5
+# score BAYES_99 0.0001 0.0001 3.5 4.0
+# 2018-05-18 rwp: Commented out to use lower default values but now
+# adding in the Bogofilter Bayes values.
+
+# BAYES_999 is new (2014-02-17) but they neglected to give it a score.
+# This results in it getting 1.0 by default.  Score it up here.
+# This next was suggested by the upstream maintainers.
+#body BAYES_99           eval:check_bayes('0.99', '0.999')
+#body BAYES_999          eval:check_bayes('0.999', '1.00')
+#score BAYES_99  0  0  3.8    3.5
+#score BAYES_999 0  0  4.0    3.7
+# But since I already adjust BAYES_99 above I commented out those
+# last two and add in this one.
+# Update: BAYES_999 originally replaced BAYES_99 but after mailing
+# list complaints and discussion it stopped replacing it and now
+# occurs in addition to BAYES_99 so that BAYES_99 still occurs.  The
+# default score is currently 0.2.  It hits so well score it up a
+# little bit more.
+# score BAYES_999 0  0  0.5    0.5
+
+# Bogofilter has a more advanced Bayes engine than SpamAssassin's native one.
+
+header BOGOFILTER_SPAM  X-Bogosity =~ /^ *Spam/
+describe BOGOFILTER_SPAM  Bogofilter Bayes Classification
+# score tag -bayes-net -bayes+net +bayes-net +bayes+net
+score BOGOFILTER_SPAM 0 0 1 1
+
+header BOGOFILTER_HAM  X-Bogosity =~ /^ *Ham/
+describe BOGOFILTER_HAM  Bogofilter Bayes Classification
+# score tag -bayes-net -bayes+net +bayes-net +bayes+net
+score BOGOFILTER_HAM 0 0 -1 -1
+
+# CRM114 has an even more advanced Bayes engine.
+
+header CRM114_SPAM  X-CRM114-Status =~ /SPAM/
+describe CRM114_SPAM  CRM114 Bayes Spam Classification
+# score tag -bayes-net -bayes+net +bayes-net +bayes+net
+score CRM114_SPAM 0 0 2 2
+
+header CRM114_HAM  X-CRM114-Status =~ /GOOD/
+describe CRM114_HAM  CRM114 Bayes Ham Classification
+# score tag -bayes-net -bayes+net +bayes-net +bayes+net
+score CRM114_HAM 0 0 -1 -1
+
+# Upstream SpamAssassin scores for reference:
+# score BAYES_00  0  0 -1.5   -1.9
+# score BAYES_05  0  0 -0.3   -0.5
+# score BAYES_20  0  0 -0.001 -0.001
+# score BAYES_40  0  0 -0.001 -0.001
+# score BAYES_50  0  0  2.0    0.8
+# score BAYES_60  0  0  2.5    1.5
+# score BAYES_80  0  0  2.7    2.0
+# score BAYES_95  0  0  3.2    3.0
+# score BAYES_99  0  0  3.8    3.5
+# score BAYES_999 0  0  0.2    0.2
+
+# Adjusted down since we are adding in bogofilter now which is
+# basically a duplicate of these.
+score BAYES_60  0  0  2.5    0.5
+score BAYES_80  0  0  2.7    0.5
+score BAYES_95  0  0  3.2    1.1
+score BAYES_99  0  0  3.8    1.6
+score BAYES_999 0  0  0.5    0.5
 
 # Original in 3.0.0:
 # score SPF_HELO_FAIL 0 0.405 0 0.001
@@ -92,12 +163,20 @@ score SPF_HELO_FAIL  0 2.0 0 2.0
 # This seems unlikely to cause false positives and so am increasing it.
 score TVD_PDF_FINGER01 4.5
 
+score RCVD_IN_BSP_TRUSTED -0.001
 score RCVD_IN_DNSWL_HI -0.001
 score RCVD_IN_DNSWL_MED -0.001
 score RCVD_IN_DNSWL_LOW -0.001
-
 score HABEAS_ACCREDITED_COI -0.001
 score HABEAS_ACCREDITED_SOI -0.001
+
+# This is simply a bad rule.  Originally 2.1 points positive.
+score RP_MATCHES_RCVD -0.01
+
+# Return-Path is a "money talks" whitelisting service.  They should
+# not have -5.0 (-3.0-2.0) by default.
+score RCVD_IN_RP_CERTIFIED -0.01
+score RCVD_IN_RP_SAFE -0.01
 
 # Original in 3.2.5:
 # score RCVD_IN_SORBS_DUL 0 1.615 0 0.877
@@ -108,3 +187,44 @@ score RCVD_IN_SORBS_DUL 2.0
 score HTML_MESSAGE		0.5
 # MIME_HTML_ONLY 2.299 1.672 1.925 1.457
 # score MIME_HTML_ONLY            1.5
+
+score RDNS_NONE 1.0 1.0 1.0 1.0
+
+# real mail seems to come in with this (orig 2.9).  --karl, 4feb13.
+score FSL_HELO_BARE_IP_2 0.5
+
+# turns out that some tug lists have real content that inherently
+# looks like spam. whitelist_to subtracts 6 from their spam score,
+# which seems a decent attempt to deal with it.  more_spam_to (-20) and
+# all_spam_to (-100) would do more, but then we might as well just remove
+# listhelper from their mailman configurations, of course.
+# The leading * is because we get mail to both election and tug-election, etc.
+whitelist_to *election@tug.org
+whitelist_to *bylaws@tug.org
+whitelist_to *bursary@tug.org
+whitelist_to office@tug.org
+whitelist_to *board@tug.org
+whitelist_to tugboat@tug.org
+
+whitelist_to persiantex@tug.org
+# even more spammy stuff coming to office, let's try this. --karl, 15aug18.
+# maybe the worst will still be caught? probably not. but deleting from
+# the mutt interface is faster than the mailman web ui anyway.
+more_spam_to office@tug.org
+
+# 2015-03-24 rwp: This appears to be broken.  Probably due to trusted_networks?
+# Disable for now to prevent it doing harm while finding time to debug it further.
+# default for FORGED_YAHOO_RCVD is 1.6.
+score FORGED_YAHOO_RCVD 0.001
+# The default for FREEMAIL_REPLYTO is 1.0 and since most of email is
+# FREEMAIL_REPLYTO these days this is more suspect as spamsign.  Reduce.
+score FREEMAIL_REPLYTO 0.3
+
+score FORGED_MUA_MOZILLA 0.5
+score SPF_PASS -0.5
+
+# 2019-11-18 rwp bypass this for at least one message that appears
+# valid.  The test seems to be broken for at least the one Gmail
+# message I examined.  Hopefully a temporary condition.  Turning off
+# for a while at least.
+score SPOOFED_FREEMAIL 0.0
