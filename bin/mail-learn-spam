@@ -3,7 +3,7 @@
 # Process messages misclassified as ham in caughtham and moved
 # manually into the spam-new folder.
 
-# Copyright 2006, 2007, 2008, 2010, 2015, 2016, 2018 Bob Proulx <bob@proulx.com>
+# Copyright 2006, 2007, 2008, 2010, 2015, 2016, 2018, 2020 Bob Proulx <bob@proulx.com>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -86,7 +86,14 @@ cd "$HOME" || exit 1
 # matches what is needed here.
 
 for f in $(find Mail/spam-new/new Mail/spam-new/cur -ignore_readdir_race -type f ! -newerct "6 minutes ago" -print); do
-    : file $f
+    : "debug: processing file $f"
+    ip=$(message-ip < $f 2>/dev/null)
+    if [ -n "$ip" ]; then
+	if grep -q -F -x "$ip" /var/tmp/spam-ip-trail; then
+	    echo "$ip seen before" >> /var/tmp/seenbefore
+	fi
+	echo "$ip" >> /var/tmp/spam-ip-trail
+    fi
     # I could move the file to ./tmp so that it can't change after we
     # have started but actually it is sometimes nice to be able to
     # manually catch it before processing and yank it back.  Therefore
@@ -98,26 +105,12 @@ for f in $(find Mail/spam-new/new Mail/spam-new/cur -ignore_readdir_race -type f
     fi
     sas < $f
     msgid=$(formail -x message-id < $f | tr -d '[ <>]')
-    # Here is to hoping the message-id is a normal message-id.  It
-    # is created by spammers and virus writers and so I suspect
-    # the content characters could be unusual.  Think about the
-    # problem of if they used ".*" for a message-id.  That could
-    # confuse a standard RE grep.  Try to avoid that.
-    # Also, other instances of other processes might be moving
-    # these files around at the same time.  That is okay.  But it
-    # might mean that find/grep here will complain about a file
-    # that was there and is now not there.  That is okay to ignore.
+    # Look the message-id up in our database of discard reply hashes
+    # and send the discard message back to Mailman to discard this
+    # spam message.  Be concerned that message-id is tainted data
+    # arriving from the outside world and may have metacharacters.
     if [ -n "$msgid" ] && [ -f "$HOME/var/msg-discard-db/$msgid" ]; then
 	formail -r < "$HOME/var/msg-discard-db/$msgid" | sendmail -t -oi
-    # else
-    #     mmfile=$(find Mail/caughtham-mm Mail/caughtham-tug-mm -name tmp -prune -o -type f -exec grep -F -l "$msgid" {} + 2>/dev/null)
-    #     # Paranoia causes me to assume that we might hit several
-    #     # messages, perhaps copies, and not just a single message.
-    #     for file in $mmfile; do
-    #         if [ -n "$file" ] && [ -f "$file" ]; then
-    #     	mailman-discard-nolearn < "$file"
-    #         fi
-    #     done
     fi
     mkdir -p "$maildir/spam/cur" "$maildir/spam/new" "$maildir/spam/tmp"
     if safecat "$maildir/spam/tmp" "$maildir/spam/new" < $f >/dev/null; then
