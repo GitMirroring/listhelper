@@ -18,7 +18,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-NOTIFY_ADDR=bob
+NOTIFY_ADDR="bob@proulx.com"
 
 PATH=$HOME/bin:/usr/local/bin:$PATH
 
