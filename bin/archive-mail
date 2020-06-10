@@ -63,10 +63,11 @@ find \
   | sh
 
 # Expire messages used in daily listhelper operations.
-find OLD -type f -mtime +14 -exec rm -f {} +
+find OLD -type f -mtime +5 -delete
+find OLD -type f -mtime +2 -size +250k -delete
 
 # Expire messages sent to a mailing list and learned as non-spam.
-find Lists -type f -mtime +14 -exec rm -f {} +
+find Lists -type f -mtime +4 -delete
 
 # Expire the devnull trashcan.  Sometimes for debugging it is
 # convenient to save files that would otherwise be discarded.  If
@@ -74,10 +75,11 @@ find Lists -type f -mtime +14 -exec rm -f {} +
 # cleaned.  It allows safer debugging for a longer period without
 # overflowing the disk when left too long.  Yes I had done this and
 # therefore created this action.
-find devnull -type f -mtime +7 -exec rm -f {} +
+find devnull -type f -mtime +7 -delete
 
 # Not strickly mail messages but the mutt headercache of mailbox
 # folders.  These also need to be expired.
-find $HOME/var/headercache -type f -mtime +14 -exec rm -f {} +
+test -d $HOME/var/headercache \
+  && find $HOME/var/headercache -type f -mtime +14 -delete
 
 exit 0
