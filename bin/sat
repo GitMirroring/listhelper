@@ -1,7 +1,12 @@
 #!/bin/sh
 
-# In mutt it is much less typing to say "|sat" than to say
-# "|spamassassin -d -t -D all 2>&1 | less".
+# In mutt it is much less typing to say "|sat" than to say "|spamc -s
+# 5000000 -x 2>&1 | less".  And now that it is more than SpamAssassin
+# but also includes CRM114 and Bogofilter and in the future possibly
+# others this centralizes calling them.
+
+LC_ALL=C
+export LC_ALL
 
 unset tmpfile
 cleanup() {
@@ -16,18 +21,36 @@ trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
 
 tmpfile=$(mktemp) || exit 1
 
-# Configure how spamassassin will be run.
-#spamassassin="spamassassin"
-#spamassassin="spamc -x -d 192.168.240.11"
-# If we use spamc we have lost the debug ability.
-spamassassin="ssh 192.168.240.11 spamassassin"
+formail \
+    -I X-Spam-Checker-Version \
+    -I X-Spam-Flag \
+    -I X-Spam-Level \
+    -I X-Spam-Report \
+    -I X-Spam-Status \
+    -I X-CRM114-Version \
+    -I X-CRM114-CacheID \
+    -I X-CRM114-Status \
+    -I X-CRM114-Notice \
+    -I X-Bogosity > "$tmpfile"
 
-export LC_ALL=C
-$spamassassin -d -t -D all 2>&1 | less
+size=$(stat --format %s "$tmpfile")
+
+if [ "$size" -lt 4000000 ]; then
+    bogosity=$(bogofilter -p -e < "$tmpfile" | formail -X X-Bogosity)
+    if [ -z "$bogosity" ]; then
+	bogosity="X-Bogosity: Error"
+    fi
+    crm -u $HOME/.crm114 mailreaver.crm --dontstore < "$tmpfile" \
+	| formail -I "$bogosity" \
+	| spamassassin -d -t -D all 2>&1 | less
+else
+    crm -u $HOME/.crm114 mailreaver.crm --dontstore < "$tmpfile" \
+	| spamassassin -d -t -D all 2>&1 | less
+fi
 
 exit 0
 
-# Copyright 2006, 2008, 2010 Bob Proulx <bob@proulx.com>
+# Copyright 2006, 2008, 2010, 2015, 2016, 2018, 2019 Bob Proulx <bob@proulx.com>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by

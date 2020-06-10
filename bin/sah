@@ -1,8 +1,27 @@
 #!/bin/sh
 
-# In mutt it is much easier to say "|sah" than to say "|sa-learn --ham".
+# In mutt it is much easier to say "|sah" than to say "|sa-learn
+# --ham".  And now that it is more than SpamAssassin but also includes
+# CRM114 and Bogofilter and in the future possibly others this
+# centralizes calling them.
 
-export LC_ALL=C
+# Copyright 2006, 2008, 2010, 2015, 2016, 2018, 2019, 2020 Bob Proulx <bob@proulx.com>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+LC_ALL=C
+export LC_ALL
 
 unset tmpfile
 cleanup() {
@@ -17,24 +36,41 @@ trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
 
 tmpfile=$(mktemp) || exit 1
 
-# Configure how sa-learn will be run.
-#sa_learn_ham="sa-learn --ham"
-sa_learn_ham="spamc -x -d 192.168.240.11 --learntype=ham"
+formail \
+    -I X-Spam-Checker-Version \
+    -I X-Spam-Flag \
+    -I X-Spam-Level \
+    -I X-Spam-Report \
+    -I X-Spam-Status \
+    -I X-CRM114-Version \
+    -I X-CRM114-CacheID \
+    -I X-CRM114-Status \
+    -I X-CRM114-Notice \
+    -I X-Bogosity > "$tmpfile"
 
-$sa_learn_ham ${1+"$@"}
+if grep -q "^Newsgroups:" "$tmpfile"; then
+    # We have no control over newsgroups and when they have spam we
+    # see it on the mailing lists and do not want to learn that spam
+    # as being good.  Therefore exit before training if the message
+    # came through the newsgroup relay.
+    exit 0
+fi
+
+size=$(stat --format %s "$tmpfile")
+
+# Bogofilter may have already tagged this message.
+if ! bogofilter-run -p -e < "$tmpfile" | formail -x X-Bogosity: | grep -q "^ *Ham"; then
+    bogofilter-run -Sn < "$tmpfile" > /dev/null
+fi
+
+# # CRM114 may have already tagged this message.
+if ! crm114-run < "$tmpfile" | formail -x X-CRM114-Status: | grep -q "^ *GOOD"; then
+  crm114-run --good < "$tmpfile" > /dev/null
+fi
+
+# SpamAssassin may have already tagged this message.
+if ! spamc -s 5000000 -x < "$tmpfile" | formail -cx X-Spam-Status: | grep -q "tests=.*BAYES_0"; then
+    spamc -s 5000000 -x --learntype=ham < "$tmpfile" > /dev/null
+fi
+
 exit 0
-
-# Copyright 2006, 2008, 2010 Bob Proulx <bob@proulx.com>
-#
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <http://www.gnu.org/licenses/>.
