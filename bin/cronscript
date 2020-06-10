@@ -40,11 +40,15 @@ if [ ! -t 0 ]; then
     exec >"$logfile" 2>&1 </dev/null
 fi
 
-honeypot-process-spam
+if ! honeypot-process-spam; then
+    echo "Error: honeypot-process-spam exited $?" 1>&2
+fi
 
 # Learn mail moved into the spam-new folder by human action reviewing
 # the caughtham folder as spam and generate a discard message.
-mail-learn-spam
+if ! mail-learn-spam; then
+    echo "Error: mail-learn-spam exited $?" 1>&2
+fi
 
 if [ -s "$logfile" ]; then
     mailx -s "listhelper cronscript output" "$notify_addr" < "$logfile"
