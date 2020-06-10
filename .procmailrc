@@ -26,13 +26,14 @@ LOGFILE=$HOME/log/procmail.logfile
 # VERBOSE=on
 # UMASK 03 because otherwise /var/mail/mlmgr is mode o+x for unknown reason.
 UMASK=03
-APPROVEDSITES=".*@(freefriends.org|(badvista\.|gplv3\.)?fsf.org|badvista.org|fsfeurope.org|gnu.org|debbugs.gnu.org|gnupress.org|nongnu.org|playogg.org|redhat.com|texinfo.org|(uk\.)?tug.org|gnu.org.ua|listas.trisquel.info|endsoftwarepatents.org|libreplanet.org|lists.fedorahosted.org|gnuherds.org|lists.alioth.debian.org)$"
+APPROVEDSITES=".*@(gna.org|(badvista\.|gplv3\.)?fsf.org|badvista.org|fsfeurope.org|gnu.org|debbugs.gnu.org|gnupress.org|nongnu.org|playogg.org|redhat.com|ntg.nl|(uk\.)?tug.org|gnu.org.ua|listas.trisquel.info|endsoftwarepatents.org|libreplanet.org|defectivebydesign.org|lists.fedorahosted.org|gnuherds.org|lists.alioth.debian.org)$"
 
 INCLUDERC=$HOME/.procmailrc-local
 
 :0
 * ^From: .*Cron.Daemon
 * ^Subject: Cron
+* ! ^From: .*tug.org
 $DEFAULT
 
 # Honeypots are lists that do not receive valid mail.
@@ -70,15 +71,35 @@ othermailman/
 #       =?iso-8859-1?q?ystreak=40f2s=2Ecom_requiert_une_approbation?=
 # Subject: =?iso-8859-1?q?Un_envoi_sur_la_liste_Dolibarr-dev_=E0_partir_de_?=
 #       =?iso-8859-1?q?email=40mail=2Einternetseer=2Ecom_requiert_une_approbation?=
-# * ^Subject: .*El[ _]envio[ _]a[ _].*[ _]precisa[ _]de[ _]aprobacion
+# Subject: .*El[ _]envio[ _]a[ _].*[ _]precisa[ _]de[ _]aprobacion
+# Subject: =?utf-8?q?Bug-make_post_from_h=2Echegini=40auckland=2Eac=2Enz_re?=
+#  =?utf-8?q?quires_approval?=
 :0w:serialize.lock
 * ^X-List-Administrivia: yes
 * $^X-BeenThere: $APPROVEDSITES
 * 1^0 ^Subject: [^ ]+ post from
+* 1^0 ^Subject: =\?utf-8\?q\?.*_post_from_
 * 1^0 ^Subject: .*El_envio_a_
 * 1^0 ^Subject: .*Un_envoi_sur_la_liste_
 * 1^0 ^Subject: .*_taraf=FDndan_g=F6nderilen_
 | mailman-filter || exit 75
+
+# One of the administrivia is pending subscription requests.  When a
+# mailing list is a private mailing list then the subscribe_policy is
+# set to confirm plus approve.  This effectively makes all
+# subscription requests queue up forever.  Practically speaking only
+# the list owner can subscribe people.  Therefore these should be
+# automatically discarded.  Until an auto-discard feature exists I am
+# queuing these to be handled manually.
+:0
+* ^X-List-Administrivia: yes
+* ^Subject: [0-9]+ [-a-zA-Z0-9]+ moderator request
+* $^X-BeenThere: $APPROVEDSITES
+{
+  :0B
+  * ^Pending subscriptions:
+  administrivia-pendingsubscription/
+}
 
 # Spammers use Mailman for mailing list manager.  I am shocked by that
 # thought too.  So save information from Mailman for use later.
@@ -109,7 +130,7 @@ administrivia/
 :0
 * ^Sender: mailman-bounces@
 * ^TO_[-a-zA-Z0-9]+-owner@
-/dev/null
+devnull/
 
 # Keep a running counter for later graphing of data.  (RRDTool)
 :0wic:listcounter.lock
@@ -126,6 +147,8 @@ administrivia/
 # spam and won't have any non-spam to keep it stable.  Therefore
 # subscribing listhelper to the mailing lists is a good thing within
 # reason.
+#
+# Note: This includes non-english lists too.
 :0c
 * ^X-BeenThere: [-a-zA-Z0-9]+@
 * $^X-BeenThere: $APPROVEDSITES
@@ -162,7 +185,7 @@ $ARCHIVE/$MATCH/
 # There is a lot of miscellaneous mail to the listhelper which is ignored.
 :0
 * ^Sender: mailman-bounces@
-/dev/null
+devnull/
 
 # Lastly the mlmgr address has become known and now collects spam.
 # There shouldn't be valid mail there and I have yet to see any.
