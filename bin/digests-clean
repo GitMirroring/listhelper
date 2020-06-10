@@ -40,7 +40,8 @@ if [ ! -t 0 ]; then
 fi
 
 starttime=$(date +%s)
-find $HOME/var/digests -type f -mtime +45 -exec rm -f {} +
+find $HOME/var/digests -type f -mtime +30 -delete
+find $HOME/var/msg-discard-db -type f -mtime +10 -delete
 endtime=$(date +%s)
 
 elapsed=$(( $endtime - $starttime ))
@@ -52,7 +53,7 @@ elapsed=$(( $endtime - $starttime ))
 # as an indication of the problem and make noise so that I hear about
 # the problem and then the problem can be fixed.
 
-trigger=200
+trigger=60
 if [ $elapsed -gt $trigger ]; then
     echo "Warning: Listhelper digest cleanup took $elapsed seconds."
 fi
