@@ -56,8 +56,6 @@ if grep -q "^Newsgroups:" "$tmpfile"; then
     exit 0
 fi
 
-size=$(stat --format %s "$tmpfile")
-
 # Bogofilter may have already tagged this message.
 if ! bogofilter-run -p -e < "$tmpfile" | formail -x X-Bogosity: | grep -q "^ *Ham"; then
     bogofilter-run -Sn < "$tmpfile" > /dev/null

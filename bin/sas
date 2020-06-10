@@ -51,8 +51,6 @@ formail \
     -I X-CRM114-Notice \
     -I X-Bogosity > "$tmpfile"
 
-size=$(stat --format %s "$tmpfile")
-
 # Bogofilter may have already tagged this message.
 if ! bogofilter-run -p -e < "$tmpfile" | formail -x X-Bogosity: | grep -q "^ *Spam"; then
     bogofilter-run -Ns < "$tmpfile" > /dev/null
