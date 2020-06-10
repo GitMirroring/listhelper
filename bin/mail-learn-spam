@@ -77,7 +77,7 @@ trap "cleanup; trap - QUIT; kill -QUIT $$" QUIT
 trap "cleanup; trap - TERM; kill -TERM $$" TERM
 trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
 
-cd $HOME || exit 1
+cd "$HOME" || exit 1
 
 # Look for messages in the queue that are older than a few minutes.
 # This gives time for a human to make a mistake and pull it back out
