@@ -36,7 +36,8 @@
 
 # Configure how spamassassin will be run.
 #spamassassin="spamassassin"
-spamassassin="spamc -s 5000000 -x -d 192.168.240.11" # host desolation
+#spamassassin="spamc -s 5000000 -x -d 192.168.240.11" # host desolation
+spamassassin="spamc -s 5000000 -x" # localhost
 
 # Set MAX_CROSSPOST to indicate the maximum number of times an
 # identical message may be seen before it is considered spam by the
@@ -44,7 +45,8 @@ spamassassin="spamc -s 5000000 -x -d 192.168.240.11" # host desolation
 MAX_CROSSPOST=5
 # This value is also used in honeypot-learn-spam
 
-export LC_ALL=C			# Ensure a standard sort behavior.
+LC_ALL=C			# Ensure a standard sort behavior.
+export LC_ALL
 umask 02			# Set up for group sharing.
 PATH=$PATH:/usr/sbin:/sbin	# for sendmail et al
 
@@ -75,6 +77,8 @@ if ! cat > msg0; then
     exit 1
 fi
 
+x_beenthere=$(formail -x X-BeenThere < msg0)
+
 # Unpack the individual mailman encoded parts into separate files.
 # This will create msg1, msg2, msg3 corresponding to the three parts
 # encoded by mailman.
@@ -95,11 +99,23 @@ if ! sed '1,/^$/d' msg3 > msg3.1; then
 fi
 
 if [ ! -s msg2.1 ]; then
-    echo Error: zero sized file in second attachment 1>&2
+    echo "Error: zero sized file in second attachment" 1>&2
     exit 1
 fi
 
-generate_discard_reply()
+# At this point msg2.1 is the original message and msg3.1 is the
+# potential discard reply message.
+
+save_discard_reply()
+{
+    # extract the Message-id header.  Save the discard reply in a file
+    # using the message id header as the file name.
+    message_id=$(formail -x message-id < msg2.1 | tr -d '[ <>]')
+    mkdir -p $HOME/var/msg-discard-db
+    cp msg3.1 "$HOME/var/msg-discard-db/$message_id"
+}
+
+send_discard_reply()
 {
     # Reply to the mailman message with the discard command for that md5sum.
     formail -r < msg3.1 | sendmail -t -oi
@@ -110,7 +126,7 @@ incr_spam_count()
     if [ ! -f $HOME/Mail/spamcounter ]; then
 	echo 0 > $HOME/Mail/spamcounter
     fi
-    expr $(<$HOME/Mail/spamcounter) + 1 >$HOME/Mail/spamcounter
+    expr $(cat $HOME/Mail/spamcounter) + 1 >$HOME/Mail/spamcounter
 }
 
 incr_nonspam_count()
@@ -118,7 +134,7 @@ incr_nonspam_count()
     if [ ! -f $HOME/Mail/hamcounter ]; then
 	echo 0 > $HOME/Mail/hamcounter
     fi
-    expr $(<$HOME/Mail/hamcounter) + 1 >$HOME/Mail/hamcounter
+    expr $(cat $HOME/Mail/hamcounter) + 1 >$HOME/Mail/hamcounter
 }
 
 incr_mail_count()
@@ -127,7 +143,7 @@ incr_mail_count()
     if [ ! -f $HOME/Mail/counter ]; then
 	echo 0 > $HOME/Mail/counter
     fi
-    expr $(<$HOME/Mail/counter) + 1 >$HOME/Mail/counter
+    expr $(cat $HOME/Mail/counter) + 1 >$HOME/Mail/counter
 }
 
 # The idea here is that if the mailman machine monty-python already
@@ -147,23 +163,64 @@ run_montypython_check()
     fi
 }
 
-run_spamassassin_check()
+run_spam_check()
 {
-    $isspam && : msg is spam || : msg is not spam
-    if ! $spamassassin < msg2.1 > msg2.2; then
-	exit 1
-    fi
-    if grep -q "^X-Spam-Flag: YES" msg2.2; then
-	isspam=true
-	# SA says this is spam.  Cache the message digest for future use.
-	mkdir -p $DIGEST_DIR
-	if [ ! -f $DIGEST_DIR/$DIGEST_FILE ]; then
-	    echo 0 >$DIGEST_DIR/$DIGEST_FILE
+    (
+	if echo "$x_beenthere" | grep -q -F -x -f $HOME/etc/language-lists; then
+	    HOME=$HOME/lang
 	fi
-	expr $(<$DIGEST_DIR/$DIGEST_FILE) + 10 >$DIGEST_DIR/$DIGEST_FILE
-	# If the spam level is 10 or greater than it is very spammy.
-	if sed '/^$/q' msg2.2 | grep -E -q "^X-Spam-Level: \*{10}"; then
-	    isveryspammy=true
+	if ! bogofilter-run -p -e < msg2.1 > msg2.3; then
+	    exit 1
+	fi
+	bogosity=$(formail -X X-Bogosity < msg2.3)
+	if [ -z "$bogosity" ]; then
+	    echo "Error: Missing X-Bogosity header" 1>&2
+	    exit 1
+	fi
+	if ! crm114-run < msg2.1 > msg2.3; then
+	    exit 1
+	fi
+	crmstatus=$(formail -X X-CRM114-Status < msg2.3)
+	if [ -z "$crmstatus" ]; then
+	    echo "Error: Missing X-CRM114-Status header" 1>&2
+	    exit 1
+	fi
+	if formail -I "$bogosity" -I "$crmstatus" < msg2.1 | $spamassassin > msg2.2; then
+	    exit 1
+	fi
+    )
+    if formail -cX X-Spam-Flag < msg2.2 | grep -q "^X-Spam-Flag: YES"; then
+	isspam=true
+    fi
+    crmstatus=$(formail -cx X-CRM114-Status < msg2.2 | awk '{print$3}')
+    crmstatus=$(printf "%.0f\n" "$crmstatus")
+    if expr "$crmstatus" : '^-[0-9][0-9]*$' >/dev/null; then
+	# Have seen non-spam at -14.89 before so careful.
+	if [ "$crmstatus" -le -20 ]; then
+	    isspam=true
+	fi
+    fi
+
+    if formail -cx X-Spam-Status < msg2.2 | grep -q USER_IN_WHITELIST_TO; then
+	istugwhitelisted=true
+    else
+	if formail -cX X-Bogosity: < msg2.2 | grep -q "^X-Bogosity: Spam" \
+		&& formail -cX X-CRM114-Status: < msg2.2 | grep -q "^X-CRM114-Status: SPAM" \
+		&& formail -cx X-Spam-Status: < msg2.2 | grep -q "tests=.*BAYES_9"; then
+	    : all learning engines agree it is spam therefore it is spam
+	    isspam=true
+	fi
+	if $isspam; then
+	    # This message is spam.  Cache the message digest for future use.
+	    mkdir -p $DIGEST_DIR
+	    if [ ! -f $DIGEST_DIR/$DIGEST_FILE ]; then
+		echo 0 >$DIGEST_DIR/$DIGEST_FILE
+	    fi
+	    expr $(cat $DIGEST_DIR/$DIGEST_FILE) + 10 >$DIGEST_DIR/$DIGEST_FILE
+	    # # If the spam level is 10 or greater than it is very spammy.
+	    # if sed '/^$/q' msg2.2 | grep -E -q "^X-Spam-Level: \*{10}"; then
+	    #     isveryspammy=true
+	    # fi
 	fi
     fi
 }
@@ -196,13 +253,20 @@ check_msg_contents()
     fi
 }
 
+set_msg_digests()
+{
+    if [ -z "$DIGEST_DIR" ]; then
+	DIGEST=$(filter_body | md5sum | awk '{print$1}')
+	DIGEST_DIR=$HOME/var/digests/$(echo $DIGEST | sed 's/^\(..\).*/\1/')
+	DIGEST_FILE=$(echo $DIGEST | sed 's/^..//')
+    fi
+}
+
 check_msg_digests()
 {
-    DIGEST=$(filter_body | md5sum | awk '{print$1}')
-    DIGEST_DIR=$HOME/var/digests/$(echo $DIGEST | sed 's/^\(..\).*/\1/')
-    DIGEST_FILE=$(echo $DIGEST | sed 's/^..//')
+    set_msg_digests
     if [ -f $DIGEST_DIR/$DIGEST_FILE ]; then
-	if [ $(<$DIGEST_DIR/$DIGEST_FILE) -gt $MAX_CROSSPOST ]; then
+	if [ $(cat $DIGEST_DIR/$DIGEST_FILE) -gt $MAX_CROSSPOST ]; then
 	    isspam=true
 	fi
     fi
@@ -210,17 +274,12 @@ check_msg_digests()
 
 incr_msg_digests()
 {
-    if [ -z "$DIGEST_DIR" ]; then
-	# If check_msg_contents hit then this calculation was skipped.
-	DIGEST=$(filter_body | md5sum | awk '{print$1}')
-	DIGEST_DIR=$HOME/var/digests/$(echo $DIGEST | sed 's/^\(..\).*/\1/')
-	DIGEST_FILE=$(echo $DIGEST | sed 's/^..//')
-    fi
+    set_msg_digests
     mkdir -p $DIGEST_DIR
     if [ ! -f $DIGEST_DIR/$DIGEST_FILE ]; then
 	echo 0 >$DIGEST_DIR/$DIGEST_FILE
     fi
-    expr $(<$DIGEST_DIR/$DIGEST_FILE) + 1 >$DIGEST_DIR/$DIGEST_FILE
+    expr $(cat $DIGEST_DIR/$DIGEST_FILE) + 1 >$DIGEST_DIR/$DIGEST_FILE
 }
 
 incr_mail_count
@@ -228,6 +287,7 @@ incr_mail_count
 isspam=false
 isveryspammy=false
 whitelisted=false
+istugwhitelisted=false
 
 check_msg_contents
 
@@ -240,7 +300,7 @@ if ! $isspam && ! $whitelisted; then
 fi
 
 if ! $isspam && ! $whitelisted; then
-    run_spamassassin_check
+    run_spam_check
 fi
 
 if ! $whitelisted; then
@@ -249,7 +309,7 @@ fi
 
 if $isspam; then
     FOLDER=$HOME/Mail/caughtspam
-    generate_discard_reply
+    send_discard_reply
     incr_spam_count
     if $isveryspammy; then
 	# If the message is very spammy they take it straight to the archive
@@ -257,11 +317,20 @@ if $isspam; then
 	FOLDER=$HOME/Mail/caughtspam-archive
     fi
 else
+    save_discard_reply
     incr_nonspam_count
     if $whitelisted; then
 	FOLDER=$HOME/Mail/OLD/caughtham
+    elif $istugwhitelisted; then
+	FOLDER=$HOME/Mail/caughtham-tug
     else
-	FOLDER=$HOME/Mail/caughtham
+	# emacs-orgmode was okay with the automated discards but did
+	# not want listhelper humans doing any additional discards.
+	if formail -cx Received < msg2.1 | grep -q "emacs-orgmode"; then
+	    FOLDER=$HOME/Mail/caughtham-fsf
+	else
+	    FOLDER=$HOME/Mail/caughtham
+	fi
     fi
 fi
 
