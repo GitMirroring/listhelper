@@ -1,0 +1,67 @@
+#!/bin/sh
+
+# A wrapper for bogofilter to handle the quirks of it.
+
+# Copyright 2019 Bob Proulx <bob@proulx.com>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+LC_ALL=C
+export LC_ALL
+
+unset tmpfile
+unset tmpfile2
+cleanup() {
+  test -n "$tmpfile" && rm -f "$tmpfile" && unset tmpfile
+  test -n "$tmpfile2" && rm -f "$tmpfile2" && unset tmpfile2
+}
+trap "cleanup" EXIT
+trap "cleanup; trap - HUP; kill -HUP $$" HUP
+trap "cleanup; trap - INT; kill -INT $$" INT
+trap "cleanup; trap - QUIT; kill -QUIT $$" QUIT
+trap "cleanup; trap - TERM; kill -TERM $$" TERM
+trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
+
+tmpfile=$(mktemp) || exit 1
+tmpfile2=$(mktemp) || exit 1
+
+formail \
+    -I X-Spam-Checker-Version \
+    -I X-Spam-Flag \
+    -I X-Spam-Level \
+    -I X-Spam-Report \
+    -I X-Spam-Status \
+    -I X-CRM114-Version \
+    -I X-CRM114-CacheID \
+    -I X-CRM114-Status \
+    -I X-CRM114-Notice \
+    -I X-Bogosity > "$tmpfile"
+
+# bogofilter does not like large messages.
+maxsize=4000000
+size=$(stat --format %s "$tmpfile")
+if [ "$size" -gt $maxsize ]; then
+    dd bs=$maxsize count=1 status=none < "$tmpfile" | bogofilter "$@" > "$tmpfile2"
+else
+    bogofilter "$@" < "$tmpfile" > "$tmpfile2"
+fi
+
+# Extract only the message headers that are of interest and insert
+# them into the stream later.
+bogosity=$(formail -X X-Bogosity < "$tmpfile2")
+
+# Insert the crm114 headers into the stream.
+formail -I "$bogosity" < "$tmpfile"
+
+exit 0
