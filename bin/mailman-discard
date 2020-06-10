@@ -18,11 +18,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-# Configure how sa-learn will be run.
-#sa_learn_spam="sa-learn --spam"
-sa_learn_spam="spamc -x -d 192.168.240.11 --learntype=spam"
-
-export LC_ALL=C
+LC_ALL=C
+export LC_ALL
 umask 02
 PATH=$PATH:/usr/sbin:/sbin	# for sendmail et al
 
@@ -84,7 +81,7 @@ fi
 # Reply to the mailman message with the discard command for that md5sum.
 formail -r < msg3.1 | sendmail -t -oi
 
-$sa_learn_spam < msg2.1
+sas < msg2.1
 
 exit 0
 

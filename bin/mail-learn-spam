@@ -39,11 +39,12 @@
 # no filenames have spaces in them and therefore we do not need to
 # guard against whitespace in filenames.
 
-# Configure how sa-learn will be run.
-#sa_learn_spam="sa-learn --spam"
-sa_learn_spam="spamc -x -d 192.168.240.11 --learntype=spam"
+LC_ALL=C
+export LC_ALL
 
-MAILDIR=Mail
+PATH=$PATH:/usr/sbin:/sbin	# for sendmail et al
+
+maildir=Mail
 
 # In /tmp so that a reboot and the associated /tmp purge will clear it.
 lock=/tmp/$(whoami).mail-learn-spam.lock
@@ -95,38 +96,32 @@ for f in $(find Mail/spam-new/new Mail/spam-new/cur -ignore_readdir_race -type f
 	# It went away.  Skip it.
 	continue
     fi
-    : $sa_learn_spam "<" "$f"
-    $sa_learn_spam < $f >/dev/null
-    rc=$?
-    if [ $rc -eq 0 ] || [ $rc -eq 98 ]; then
-	# rc=98: This appears to be the return (undocumented) when spamc
-	# can't learn the message because it is already learned.
-	msgid=$(formail -cx Message-ID < $f)
-	# Here is to hoping the message-id is a normal message-id.  It
-	# is created by spammers and virus writers and so I suspect
-	# the content characters could be unusual.  Think about the
-	# problem of if they used ".*" for a message-id.  That could
-	# confuse a standard RE grep.  Try to avoid that.
-	# Also, other instances of other processes might be moving
-	# these files around at the same time.  That is okay.  But it
-	# might mean that find/grep here will complain about a file
-	# that was there and is now not there.  That is okay to ignore.
-	if [ -n "$msgid" ]; then
-	    mmfile=$(find Mail/caughtham-mm -name tmp -prune -o -type f -exec grep -F -l "$msgid" {} + 2>/dev/null)
-	    # Paranoia causes me to assume that we might hit several
-	    # messages, perhaps copies, and not just a single message.
-	    for file in $mmfile; do
-		if [ -n $file -a -f $file ]; then
-		    mailman-discard-nolearn < $file
-		fi
-	    done
-	fi
-	mkdir -p $MAILDIR/spam/cur $MAILDIR/spam/new $MAILDIR/spam/tmp
-	if safecat $MAILDIR/spam/tmp $MAILDIR/spam/new < $f >/dev/null; then
-	    rm -f $f
-	fi
-    else
-	echo "$sa_learn_spam failed $rc on $f"
+    sas < $f
+    msgid=$(formail -x message-id < $f | tr -d '[ <>]')
+    # Here is to hoping the message-id is a normal message-id.  It
+    # is created by spammers and virus writers and so I suspect
+    # the content characters could be unusual.  Think about the
+    # problem of if they used ".*" for a message-id.  That could
+    # confuse a standard RE grep.  Try to avoid that.
+    # Also, other instances of other processes might be moving
+    # these files around at the same time.  That is okay.  But it
+    # might mean that find/grep here will complain about a file
+    # that was there and is now not there.  That is okay to ignore.
+    if [ -n "$msgid" ] && [ -f "$HOME/var/msg-discard-db/$msgid" ]; then
+	formail -r < "$HOME/var/msg-discard-db/$msgid" | sendmail -t -oi
+    # else
+    #     mmfile=$(find Mail/caughtham-mm Mail/caughtham-tug-mm -name tmp -prune -o -type f -exec grep -F -l "$msgid" {} + 2>/dev/null)
+    #     # Paranoia causes me to assume that we might hit several
+    #     # messages, perhaps copies, and not just a single message.
+    #     for file in $mmfile; do
+    #         if [ -n "$file" ] && [ -f "$file" ]; then
+    #     	mailman-discard-nolearn < "$file"
+    #         fi
+    #     done
+    fi
+    mkdir -p "$maildir/spam/cur" "$maildir/spam/new" "$maildir/spam/tmp"
+    if safecat "$maildir/spam/tmp" "$maildir/spam/new" < $f >/dev/null; then
+	rm -f $f
     fi
 done
 
