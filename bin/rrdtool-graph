@@ -3,7 +3,7 @@
 # This script is called by rrdtool-update which is run by cron and
 # produces the static graphs images.
 #
-# Copyright 2006, 2007, 2008 Bob Proulx <bob@proulx.com>
+# Copyright 2006, 2007, 2008, 2020 Bob Proulx <bob@proulx.com>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -93,6 +93,38 @@ rrdtool graph $HOME/var/rate-monthly.png \
     "AREA:spamrate#FF0000:Spam" \
     "STACK:hamrate#0000FF:Non-Spam" \
     "STACK:listrate#00FF00:List" \
+    > /dev/null
+
+################################################################
+
+rrdtool graph $HOME/var/crm-rates-hourly.png \
+    --title="4 Hours: CRM114 Messages: $now" \
+    --vertical-label="msg/hour" \
+    --start $(date -d '-4 hour' +%s) --end $(date +%s) \
+    "DEF:spamcount=$HOME/var/crm.rrd:spamcount:AVERAGE" \
+    "DEF:unsurecount=$HOME/var/crm.rrd:unsurecount:AVERAGE" \
+    "DEF:goodcount=$HOME/var/crm.rrd:goodcount:AVERAGE" \
+    "CDEF:spamrate=spamcount,3600,*" \
+    "CDEF:unsurerate=unsurecount,3600,*" \
+    "CDEF:goodrate=goodcount,3600,*" \
+    "LINE:spamrate#FF0000:SPAM" \
+    "AREA:unsurerate#0000FF:UNSURE" \
+    "LINE:goodrate#00FF00:GOOD" \
+    > /dev/null
+
+rrdtool graph $HOME/var/crm-rates-daily.png \
+    --title="Daily: CRM114 Messages: $now" \
+    --vertical-label="msg/hour" \
+    --start $(date -d '-1 day' +%s) --end $(date +%s) \
+    "DEF:spamcount=$HOME/var/crm.rrd:spamcount:AVERAGE" \
+    "DEF:unsurecount=$HOME/var/crm.rrd:unsurecount:AVERAGE" \
+    "DEF:goodcount=$HOME/var/crm.rrd:unsurecount:AVERAGE" \
+    "CDEF:spamrate=spamcount,3600,*" \
+    "CDEF:unsurerate=unsurecount,3600,*" \
+    "CDEF:goodrate=goodcount,3600,*" \
+    "LINE:spamrate#FF0000:SPAM" \
+    "AREA:unsurerate#0000FF:UNSURE" \
+    "LINE:goodrate#00FF00:GOOD" \
     > /dev/null
 
 exit 0

@@ -2,7 +2,7 @@
 #
 # This script is run by cron and updates the web accessible graphs.
 #
-# Copyright 2006, 2007, 2008 Bob Proulx <bob@proulx.com>
+# Copyright 2006, 2007, 2008, 2020 Bob Proulx <bob@proulx.com>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -25,12 +25,6 @@ for f in counter spamcounter hamcounter listcounter; do
 	exit 1
     fi
 done
-
-now=$(date +%s)
-mailcount=$(<$HOME/Mail/counter) # A total count of all mailman messages.
-spamcount=$(<$HOME/Mail/spamcounter)
-hamcount=$(<$HOME/Mail/hamcounter)
-listcount=$(<$HOME/Mail/listcounter) # Count of mailing list messages.
 
 if [ ! -f $HOME/var/mail.rrd ]; then
     rrdtool create $HOME/var/mail.rrd \
@@ -58,6 +52,17 @@ if [ ! -f $HOME/var/mail.rrd ]; then
     # RRA.
 fi
 
+if [ ! -f $HOME/var/crm.rrd ]; then
+    rrdtool create $HOME/var/crm.rrd \
+	--start 1581027836 \
+	DS:spamcount:COUNTER:600:U:U \
+	DS:unsurecount:COUNTER:600:U:U \
+	DS:goodcount:COUNTER:600:U:U \
+	RRA:AVERAGE:0.5:1:1440 \
+	RRA:AVERAGE:0.5:3:672 \
+	RRA:AVERAGE:0.5:6:1440
+fi
+
 graphonly=false
 case $0 in
     -g)
@@ -66,10 +71,24 @@ case $0 in
 esac
 	
 if ! $graphonly; then
+    now=$(date +%s)
+
+    mailcount=$(cat $HOME/Mail/counter) # A total count of all mailman messages.
+    spamcount=$(cat $HOME/Mail/spamcounter)
+    hamcount=$(cat $HOME/Mail/hamcounter)
+    listcount=$(cat $HOME/Mail/listcounter) # Count of mailing list messages.
+
     echo $now:$mailcount:$spamcount:$hamcount:$listcount >> $HOME/var/rrd.history
 
     rrdtool update $HOME/var/mail.rrd \
 	$now:$mailcount:$spamcount:$hamcount:$listcount
+
+    spamcount=$(cat $HOME/var/crm-spam-counter)
+    unsurecount=$(cat $HOME/var/crm-unsure-counter)
+    goodcount=$(cat $HOME/var/crm-good-counter)
+
+    rrdtool update $HOME/var/crm.rrd \
+	$now:$spamcount:$unsurecount:$goodcount
 fi
 
 rrdtool-graph
