@@ -36,6 +36,7 @@ trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
 
 tmpfile=$(mktemp) || exit 1
 
+# Avoid learning on these headers by removing them before training.
 formail \
     -I X-Spam-Checker-Version \
     -I X-Spam-Flag \
