@@ -48,10 +48,22 @@ umask 02			# Set up for group sharing.
 PATH=$PATH:/usr/sbin:/sbin	# for sendmail et al
 
 # Work in a subdirectory.  Set up to clean up when we exit.
-trap 'cd / ; rm -rf $TMPDIR' EXIT
-TMPDIR=$(mktemp -d -t mailman-filter.XXXXXXXX) || exit 1
 
-cd $TMPDIR || exit 1
+unset tmpdir
+cleanup() {
+    cd /
+    test -n "$tmpdir" && rm -rf "$tmpdir" && unset tmpdir
+}
+trap "cleanup" EXIT
+trap "cleanup; trap - HUP; kill -s HUP $$" HUP
+trap "cleanup; trap - INT; kill -s INT $$" INT
+trap "cleanup; trap - QUIT; kill -s QUIT $$" QUIT
+trap "cleanup; trap - TERM; kill -s TERM $$" TERM
+trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
+
+tmpdir=$(mktemp -d -t mailman-filter.XXXXXXXX) || exit 1
+
+cd $tmpdir || exit 1
 
 # Read the file from stdin and save to a working copy of the file.
 # With the working copy we can then make multiple passes.  We do make

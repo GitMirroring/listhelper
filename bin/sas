@@ -4,6 +4,22 @@
 
 export LC_ALL=C
 
+unset tmpfile
+unset tmpfile2
+cleanup() {
+  test -n "$tmpfile" && rm -f "$tmpfile" && unset tmpfile
+  test -n "$tmpfile2" && rm -f "$tmpfile2" && unset tmpfile2
+}
+trap "cleanup" EXIT
+trap "cleanup; trap - HUP; kill -HUP $$" HUP
+trap "cleanup; trap - INT; kill -INT $$" INT
+trap "cleanup; trap - QUIT; kill -QUIT $$" QUIT
+trap "cleanup; trap - TERM; kill -TERM $$" TERM
+trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
+
+tmpfile=$(mktemp) || exit 1
+tmpfile2=$(mktemp) || exit 1
+
 # Configure how sa-learn will be run.
 #sa_learn_spam="sa-learn --spam"
 sa_learn_spam="spamc -x -d 192.168.240.11 --learntype=spam"

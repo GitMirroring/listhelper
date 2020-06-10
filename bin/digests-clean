@@ -22,11 +22,21 @@ NOTIFY_ADDR="bob@proulx.com"
 
 PATH=$HOME/bin:/usr/local/bin:$PATH
 
-trap 'rm -f $LOGFILE' EXIT
-LOGFILE=$(mktemp -t digest-clean.XXXXXXXX) || exit 1
+unset logfile
+cleanup() {
+  test -n "$logfile" && rm -f "$logfile" && unset logfile
+}
+trap "cleanup" EXIT
+trap "cleanup; trap - HUP; kill -HUP $$" HUP
+trap "cleanup; trap - INT; kill -INT $$" INT
+trap "cleanup; trap - QUIT; kill -QUIT $$" QUIT
+trap "cleanup; trap - TERM; kill -TERM $$" TERM
+trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
+
+logfile=$(mktemp -t digest-clean.XXXXXXXX) || exit 1
 
 if [ ! -t 0 ]; then
-    exec >$LOGFILE 2>&1 </dev/null
+    exec >"$logfile" 2>&1 </dev/null
 fi
 
 starttime=$(date +%s)
@@ -47,8 +57,8 @@ if [ $elapsed -gt $trigger ]; then
     echo "Warning: Listhelper digest cleanup took $elapsed seconds."
 fi
 
-if [ -s $LOGFILE ]; then
-    mailx -s "digest-clean output" $NOTIFY_ADDR < $LOGFILE
+if [ -s "$logfile" ]; then
+    mailx -s "digest-clean output" $NOTIFY_ADDR < "$logfile"
 fi
 
 exit 0

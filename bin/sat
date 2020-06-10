@@ -3,6 +3,19 @@
 # In mutt it is much less typing to say "|sat" than to say
 # "|spamassassin -d -t -D all 2>&1 | less".
 
+unset tmpfile
+cleanup() {
+  test -n "$tmpfile" && rm -f "$tmpfile" && unset tmpfile
+}
+trap "cleanup" EXIT
+trap "cleanup; trap - HUP; kill -HUP $$" HUP
+trap "cleanup; trap - INT; kill -INT $$" INT
+trap "cleanup; trap - QUIT; kill -QUIT $$" QUIT
+trap "cleanup; trap - TERM; kill -TERM $$" TERM
+trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
+
+tmpfile=$(mktemp) || exit 1
+
 # Configure how spamassassin will be run.
 #spamassassin="spamassassin"
 #spamassassin="spamc -x -d 192.168.240.11"

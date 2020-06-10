@@ -22,10 +22,21 @@ export LC_ALL=C
 umask 02
 PATH=$PATH:/usr/sbin:/sbin	# for sendmail et al
 
-trap 'cd / ; rm -rf $TMPDIR' EXIT
-TMPDIR=$(mktemp -d -t mailman-discard-nolearn.XXXXXXXX) || exit 1
+unset tmpdir
+cleanup() {
+    cd /
+    test -n "$tmpdir" && rm -rf "$tmpdir" && unset tmpdir
+}
+trap "cleanup" EXIT
+trap "cleanup; trap - HUP; kill -s HUP $$" HUP
+trap "cleanup; trap - INT; kill -s INT $$" INT
+trap "cleanup; trap - QUIT; kill -s QUIT $$" QUIT
+trap "cleanup; trap - TERM; kill -s TERM $$" TERM
+trap "trap - PIPE; cleanup; kill -PIPE $$" PIPE
 
-cd $TMPDIR || exit 1
+tmpdir=$(mktemp -d -t mailman-discard-nolearn.XXXXXXXX) || exit 1
+
+cd "$tmpdir" || exit 1
 
 # msg0 will be the entire verbatim mailman message with the mime
 # encoded payload.
