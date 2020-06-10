@@ -2,16 +2,7 @@
 
 # In mutt it is much easier to say "|saf" than to say "|sa-learn --forget".
 
-export LC_ALL=C
-
-# Configure how sa-learn will be run.
-#sa_learn_forget="sa-learn --forget"
-sa_learn_forget="spamc -x -d 192.168.240.11 --learntype=forget"
-
-$sa_learn_forget "$@"
-exit 0
-
-# Copyright 2006, 2008, 2010 Bob Proulx <bob@proulx.com>
+# Copyright 2006, 2008, 2010, 2015, 2016, 2020 Bob Proulx <bob@proulx.com>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -25,3 +16,14 @@ exit 0
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+LC_ALL=C
+export LC_ALL
+
+# Configure how sa-learn will be run.
+#sa_learn_forget="sa-learn --forget"
+#sa_learn_forget="spamc -x -d 192.168.240.11 --learntype=forget"
+sa_learn_forget="spamc -x --learntype=forget"
+
+$sa_learn_forget "$@"
+exit 0
